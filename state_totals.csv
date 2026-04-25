@@ -1,0 +1,40 @@
+state_name,year,y_state,source,notes
+Arkansas,2018,5676,AR statewide xlsx,CV-EVICTION + SC-EVICTION + LT-OTHER + LT-UNLAWFULDETAIN
+Arkansas,2019,6130,AR statewide xlsx,CV-EVICTION + SC-EVICTION + LT-OTHER + LT-UNLAWFULDETAIN
+Arkansas,2020,5309,AR statewide xlsx,CV-EVICTION + SC-EVICTION + LT-OTHER + LT-UNLAWFULDETAIN
+Arkansas,2021,6247,AR statewide xlsx,CV-EVICTION + SC-EVICTION + LT-OTHER + LT-UNLAWFULDETAIN
+Arkansas,2022,8537,AR statewide xlsx,CV-EVICTION + SC-EVICTION + LT-OTHER + LT-UNLAWFULDETAIN
+Arkansas,2023,3544,AR statewide xlsx,CV-EVICTION + SC-EVICTION + LT-OTHER + LT-UNLAWFULDETAIN; partial year
+Georgia,2018,245219,GA statewide PDF,Magistrate(244614) + Superior(119) + State(486)
+Georgia,2019,278178,GA statewide PDF,Magistrate(277482) + Superior(135) + State(561)
+Georgia,2020,151146,GA statewide PDF,Magistrate(150172) + Superior(151) + State(823)
+Georgia,2021,185523,GA statewide PDF,Magistrate(183998) + Superior(189) + State(1336)
+Hawaii,2018,2497,HI statewide PDF,Summary Possession; all circuits
+Hawaii,2019,2436,HI statewide PDF,Summary Possession; all circuits
+Hawaii,2020,1052,HI statewide PDF,Summary Possession; all circuits
+Hawaii,2021,1468,HI statewide PDF,Summary Possession; all circuits
+Nebraska,2018,10033,NE statewide xlsx,All RP eviction subtypes; see xlsx for breakdown
+Nebraska,2019,9368,NE statewide xlsx,All RP eviction subtypes
+Nebraska,2020,6186,NE statewide xlsx,All RP eviction subtypes
+Nebraska,2021,5947,NE statewide xlsx,All RP eviction subtypes; new subtypes added Aug 2021
+Nebraska,2022,8649,NE statewide xlsx,All RP eviction subtypes
+Rhode Island,2018,8326,RI statewide xlsx,
+Rhode Island,2019,8063,RI statewide xlsx,
+Rhode Island,2020,4504,RI statewide xlsx,
+Rhode Island,2021,5196,RI statewide xlsx,
+South Dakota,2018,1075,SD statewide PNG,Email from SD Unified Judicial System
+South Dakota,2019,1205,SD statewide PNG,Email from SD Unified Judicial System
+South Dakota,2020,1139,SD statewide PNG,Email from SD Unified Judicial System
+South Dakota,2021,1149,SD statewide PNG,Email from SD Unified Judicial System
+Texas,2018,244344,TX statewide xlsx,
+Texas,2019,264104,TX statewide xlsx,
+Texas,2020,137982,TX statewide xlsx,
+Texas,2021,152916,TX statewide xlsx,
+West Virginia,2018,13311,WV statewide PDF,Wrongful Occupation case type
+West Virginia,2019,12885,WV statewide PDF,Wrongful Occupation case type
+West Virginia,2020,9552,WV statewide PDF,Wrongful Occupation case type
+West Virginia,2021,8911,WV statewide PDF,Wrongful Occupation case type
+Wyoming,2018,1389,WY statewide PDF,Forcible Entry and Detainer
+Wyoming,2019,1394,WY statewide PDF,Forcible Entry and Detainer
+Wyoming,2020,1050,WY statewide PDF,Forcible Entry and Detainer
+Wyoming,2021,1010,WY statewide PDF,Forcible Entry and Detainer

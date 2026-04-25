@@ -1,0 +1,27 @@
+Variable,Type,Label
+state,string,STATE
+county,string,COUNTY
+year,numeric,YEAR
+cofips,string,county FIPS code
+hh_co,numeric,TOTAL HOUSEHOLDS - COUNTY
+ow_co,numeric,OWNER HOUSEHOLDS - COUNTY
+re_co,numeric,RENTER HOUSEHOLDS - COUNTY
+f_cdr,numeric,filings from court data
+cdr_suspect,numeric,suspected incorrect value for county court statistics
+cdr_lt,numeric,court-reported filings for landlord/tenant cases
+f_scd,numeric,filings from state court data
+scd_suspect,numeric,suspected incorrect value for state court data
+scd_lt,numeric,state court data is landlord/tenant cases
+f_ln,numeric,LN filings
+pauto,numeric,percent of cases: auto collection
+pcds,numeric,percent of LN cases: dismissals
+pbns,numeric,percent of LN cases: no outcome (BN only)
+nups,numeric,"number of uploads, annual"
+collid,string,primary collector id
+med_inc,numeric,median household income
+med_rent,numeric,median gross rent
+per_wht,numeric,% non-Hispanic white population
+per_blk,numeric,% African American/Black population
+ihh_den,numeric,"household density, linear interpolation"
+unemp_rate,numeric,annual unemployment rate
+njurevict,numeric,number of courts that hear eviction cases in county

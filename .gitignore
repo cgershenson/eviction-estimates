@@ -1,0 +1,22 @@
+# Large model objects
+*.RData
+
+# Stan chain sample CSVs (can be regenerated)
+model_comb_*.csv
+
+# Large prediction output (use evict_pred_summary.csv instead)
+**/evict_pred.csv
+
+# Logs
+**/run_log.txt
+**/postprocess_log.txt
+
+# Raw scraped source data (large, not redistributable as-is)
+ets data/
+lsc data/
+
+# Excel temp files
+~$*
+
+# macOS
+.DS_Store

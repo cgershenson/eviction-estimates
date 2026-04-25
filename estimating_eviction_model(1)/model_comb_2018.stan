@@ -1,0 +1,246 @@
+% Author: Ian E. Fellows
+data{
+  int<lower=0> n;
+  int<lower=0> k;
+  int<lower=0> n_cnty;
+  int<lower=0> n_state;
+  int<lower=0> n_ln_col;
+  int<lower=0> n_miss;
+  int<lower=0> n_year_var;
+  int<lower=0> n_state_region;
+  int<lower=0> n_not_miss_y_ln_y_a;
+  int<lower=0> n_only_y_ln;
+  int poly_degree;
+  vector<lower=0>[n] y_a;
+  vector<lower=0>[n] y_ln;
+  row_vector[poly_degree] hh[n];
+  row_vector[poly_degree] hh_den[n];
+  row_vector[poly_degree] per_blk[n];
+  
+  vector[n] auto_ln;
+  
+  int state_id[n];
+  int cnty_id[n];
+  int ln_col_id[n];
+  int y_miss_ind[n];
+  int state_region[n];
+  int state_division[n];
+  int only_y_ln[n_only_y_ln];
+  int not_miss_y_ln_y_a[n_not_miss_y_ln_y_a];
+  int not_miss_y_a[n - n_miss];
+  vector[n] land_ten;
+  matrix[n, k] ccov;
+  matrix[n, n_year_var] year_mat;
+  
+  vector[n] pcds0;
+  vector[n] pbns0;
+  vector[n] nups;
+  
+  vector[n] int_var_1;
+  vector[n] int_var_2;
+  vector[n] int_var_3;
+  
+  //real b;
+}
+transformed data{
+  //vector<lower=0>[n] ly_a;
+  //ly_a = log(y_a + 10.0);
+}
+parameters{
+  vector[4] beta_division;
+  vector[n_state] beta_state;
+  vector[n_cnty] beta_county;
+  vector[n_year_var] beta_year;
+  
+  real beta_land_ten;
+  real<lower=0.0> sigma;
+  
+  vector[n_state] alpha_state;
+  vector[n_ln_col] alpha_ln_col;
+  vector[n_state] alpha_auto_ln;
+  real mu_alpha_auto_ln;
+  real<lower=0> tau_alpha_auto_ln;
+  
+  vector[n_state] log_sigma_sq_auto_ln;
+  real mu_sigma_sq_auto_ln;
+  real<lower=0.0> tau_sigma_sq_auto_ln;
+  
+  vector[n_state] log_sigma_sq_pbns0;
+  real mu_sigma_sq_pbns0;
+  real<lower=0.0> tau_sigma_sq_pbns0;
+  
+  vector[n_state] log_sigma_sq_pcds0;
+  real mu_sigma_sq_pcds0;
+  real<lower=0.0> tau_sigma_sq_pcds0;
+  
+  vector[n_state] log_sigma_sq_pcds0_pbns0;
+  real mu_sigma_sq_pcds0_pbns0;
+  real<lower=0.0> tau_sigma_sq_pcds0_pbns0;  
+
+  vector[n_state] alpha_nups;
+  real mu_alpha_nups;
+  real<lower=0> tau_alpha_nups;
+  
+  vector[n_state] alpha_pbns0;
+  real mu_alpha_pbns0;
+  real<lower=0> tau_alpha_pbns0;
+  
+  vector[n_state] alpha_pcds0;
+  real mu_alpha_pcds0;
+  real<lower=0> tau_alpha_pcds0;
+  
+  vector[n_state] alpha_pcds0_pbns0;
+  real mu_alpha_pcds0_pbns0;
+  real<lower=0> tau_alpha_pcds0_pbns0;
+  
+  real alpha_0;
+  
+  real<lower=0> tau_beta_state;
+  real<lower=0> tau_beta_county;
+  real<lower=0> tau_beta_year;
+  
+  real<lower=1.0> nu_beta_county;
+  
+  real<lower=0> tau_alpha_state;
+  real<lower=0> tau_alpha_ln_col;
+  real mu_sigma_sq_ln;
+  real alpha_land_ten;
+  vector[k] beta;
+  
+  vector[n_state] beta_int_1;
+  vector[n_state] beta_int_2;
+  vector[n_state] beta_int_3;
+  real<lower=0> tau_beta_int_1;
+  real<lower=0> tau_beta_int_2;
+  real<lower=0> tau_beta_int_3;
+  
+  
+}
+transformed parameters{
+  vector[n] lambda_a;
+  vector[n] lambda_b;
+  vector[n] sigma_ln;
+  lambda_a = 
+      beta_county[cnty_id] + 
+      beta_state[state_id] + 
+      beta_division[state_region] +  
+      year_mat * beta_year +
+      (beta_land_ten * land_ten) +
+      ccov * beta +
+      beta_int_1[state_id] .* int_var_1 +
+      beta_int_2[state_id] .* int_var_2 +
+      beta_int_3[state_id] .* int_var_3;
+  lambda_b = alpha_0 + 
+            alpha_ln_col[ln_col_id] + 
+            alpha_state[state_id] + 
+            (alpha_nups[state_id] .* nups) +
+            (alpha_pbns0[state_id] .* pbns0) +
+            (alpha_pcds0[state_id] .* pcds0) +
+            (alpha_pcds0_pbns0[state_id] .* pcds0 .* pbns0) +
+            (alpha_auto_ln[state_id] .* auto_ln) - 
+            alpha_land_ten * land_ten;
+  
+  sigma_ln = sqrt(exp( 
+      mu_sigma_sq_ln + 
+      log_sigma_sq_auto_ln[state_id] .* auto_ln +
+      (log_sigma_sq_pbns0[state_id] .* pbns0) +
+      (log_sigma_sq_pcds0[state_id] .* pcds0)+
+      (log_sigma_sq_pcds0_pbns0[state_id] .* pcds0 .* pbns0)
+  ));
+}
+model{
+  beta_land_ten ~ normal(0.0, 10.0);
+  beta_division ~ normal(0.0, 10.0);
+  beta_state ~ normal(0.0, tau_beta_state);
+  beta_county ~ student_t(nu_beta_county, 0.0, tau_beta_county);
+  beta_year ~ normal(0.0, tau_beta_year);
+
+  beta ~ normal(0.0, 10.0);
+  
+  beta_int_1 ~ student_t(1.0, 0.0, tau_beta_int_1);
+  beta_int_2 ~ student_t(1.0, 0.0, tau_beta_int_2);
+  beta_int_3 ~ student_t(1.0, 0.0, tau_beta_int_3);
+  tau_beta_int_1 ~ cauchy(0.0, 5.0);
+  tau_beta_int_2 ~ cauchy(0.0, 5.0);
+  tau_beta_int_3 ~ cauchy(0.0, 5.0);
+  
+  sigma ~ cauchy(0.0, 5.0);
+  
+  tau_beta_state ~ cauchy(0.0, 5.0);
+  tau_beta_county ~ cauchy(0.0, 5.0);
+  tau_beta_year ~ cauchy(0.0, 5.0);
+  
+  nu_beta_county ~ normal(1.0, 5.0);
+  
+  mu_sigma_sq_ln ~ normal(0.0, 10.0);
+  
+  log_sigma_sq_auto_ln ~ normal(mu_sigma_sq_auto_ln, tau_sigma_sq_auto_ln);
+  mu_sigma_sq_auto_ln ~ normal(0.0, 10.0);
+  tau_sigma_sq_auto_ln ~  cauchy(0.0, 5.0);
+  
+  log_sigma_sq_pbns0 ~ normal(mu_sigma_sq_pbns0, tau_sigma_sq_pbns0);
+  mu_sigma_sq_pbns0~ normal(0.0, 10.0);
+  tau_sigma_sq_pbns0 ~  cauchy(0.0, 5.0);
+  
+  log_sigma_sq_pcds0 ~ normal(mu_sigma_sq_pcds0, tau_sigma_sq_pcds0);
+  mu_sigma_sq_pcds0~ normal(0.0, 10.0);
+  tau_sigma_sq_pcds0 ~  cauchy(0.0, 5.0);
+  
+  log_sigma_sq_pcds0_pbns0 ~ normal(mu_sigma_sq_pcds0_pbns0, tau_sigma_sq_pcds0_pbns0);
+  mu_sigma_sq_pcds0_pbns0~ normal(0.0, 10.0);
+  tau_sigma_sq_pcds0_pbns0 ~  cauchy(0.0, 5.0);
+  
+  alpha_state ~ normal(0.0, tau_alpha_state);
+  tau_alpha_state ~ cauchy(0.0, 5.0);
+
+  alpha_nups ~ normal(mu_alpha_nups, tau_alpha_nups);
+  mu_alpha_nups ~ normal(0.0, 10.0);
+  tau_alpha_nups ~ cauchy(0.0, 5.0);
+  
+  alpha_auto_ln ~ normal(mu_alpha_auto_ln, tau_alpha_auto_ln);
+  mu_alpha_auto_ln ~ normal(0.0, 10.0);
+  tau_alpha_auto_ln ~ cauchy(0.0, 5.0);
+  
+  alpha_pbns0 ~ normal(mu_alpha_pbns0, tau_alpha_pbns0);
+  mu_alpha_pbns0 ~ normal(0.0, 10.0);
+  tau_alpha_pbns0 ~ cauchy(0.0, 5.0);
+  
+  alpha_pcds0 ~ normal(mu_alpha_pcds0, tau_alpha_pcds0);
+  mu_alpha_pcds0 ~ normal(0.0, 10.0);
+  tau_alpha_pcds0 ~ cauchy(0.0, 5.0);
+  
+  alpha_pcds0_pbns0 ~ normal(mu_alpha_pcds0_pbns0, tau_alpha_pcds0_pbns0);
+  mu_alpha_pcds0_pbns0 ~ normal(0.0, 10.0);
+  tau_alpha_pcds0_pbns0 ~ cauchy(0.0, 5.0);
+  
+  alpha_ln_col ~ normal(0.0, tau_alpha_ln_col);
+  tau_alpha_ln_col ~ cauchy(0.0, 5.0);
+
+  
+  
+  log(y_a[not_miss_y_a] + 10) ~  normal(lambda_a[not_miss_y_a], sigma);
+  log(y_ln[not_miss_y_ln_y_a] + 10) ~  normal(lambda_b[not_miss_y_ln_y_a] + log(y_a[not_miss_y_ln_y_a] + 10), 
+      sigma_ln[not_miss_y_ln_y_a]);
+  log(y_ln[only_y_ln] + 10) ~  normal(lambda_b[only_y_ln] + lambda_a[only_y_ln], 
+    sqrt(sigma_ln[only_y_ln] .* sigma_ln[only_y_ln] + sigma * sigma));
+
+}
+generated quantities{
+  vector[n] y_pred_sim;
+  for(m in 1:1){
+    vector[n] b_county;
+    vector[n] log_y_pred_mean;
+    vector[n] log_y_pred_var;
+    vector[n] ln_var;
+    ln_var = (sigma_ln + .0000001) .* (sigma_ln + .0000001);
+     log_y_pred_mean = lambda_a + (log(y_ln + 10) - lambda_b - lambda_a) * sigma * sigma ./ (sigma * sigma + ln_var);
+    //log_y_pred_mean = lambda_a .* ln_var ./ (sigma * sigma + ln_var) + 
+    //                  log(y_ln + 10) * sigma * sigma ./ (sigma * sigma + ln_var);
+    log_y_pred_var = (sigma * sigma * ln_var) ./ (sigma * sigma + ln_var);
+    for(i in 1:n)
+      if(y_ln[i] != positive_infinity())
+        y_pred_sim[i] = normal_rng(log_y_pred_mean[i], sqrt(log_y_pred_var[i]));
+      else
+        y_pred_sim[i] = normal_rng(lambda_a[i], sigma); 
+  }
+}
