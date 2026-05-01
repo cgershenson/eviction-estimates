@@ -1,26 +1,30 @@
 """
 Build eviction_filings_input_extended.csv (2000–2025) by joining:
   1. Original eviction_filings_input.csv (2000–2018 baseline)
-  2. County Database output (f_cdr for all years)
+  2. County Database fiscal view (f_cdr for all years; year column is FY-end
+     for fiscal-year states, calendar year for calendar-year states)
   3. LexisNexis counts (f_ln, 2000–2023)
   4. Supplementary f_scd (ETS + LSC, 2016–2025)
   5. ACS 2023 5-year covariates (for 2019–2025 rows)
   6. BLS-derived unemployment rate (already in ACS output as unemp_rate)
 
-Output: eviction_filings_input_extended.csv (same schema as original + cdr_suspect)
+Output: eviction_filings_input_extended.csv with separate `undercount` and
+`overcount` columns (replacing the v2 `cdr_suspect` flag) so the v3 Stan
+model can treat the two cases as one-sided bounds rather than missing data.
 
 Usage: python3 build_extended_input.py
 """
 
 import csv
 import os
+import openpyxl
 from collections import defaultdict
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(BASE_DIR, "estimating_eviction_model(1)")
 
 ORIGINAL_INPUT  = os.path.join(MODEL_DIR, "eviction_filings_input.csv")
-COUNTY_DB_CSV   = "/tmp/eviction_v3.csv"   # full CSV with best_guess_filings
+COUNTY_DB_XLSX  = "/Users/carleg/Documents/Claude Projects/County Database/Output/County Court Fiscal.xlsx"
 LN_FILE         = os.path.join(BASE_DIR, "lexis-court-counts-260424.csv")
 FSCD_SUPP       = os.path.join(BASE_DIR, "f_scd_supplement.csv")
 ACS_FILE        = os.path.join(BASE_DIR, "acs_covariates_county.csv")
@@ -170,33 +174,55 @@ def load_acs():
 
 def load_county_db():
     """
-    Load f_cdr and cdr_suspect from the County Database CSV.
-    f_cdr = filings_observed if not null, else best_guess_filings.
-    cdr_suspect = 1 if undercount=1 OR overcount=1.
-    Returns (cofips5, year) -> dict.
+    Load f_cdr, undercount, and overcount from the County Database fiscal view.
+
+    The fiscal view (`County Court Fiscal.xlsx`) has the `year` column re-keyed
+    so that fiscal-year states' rows are placed at their FY end-year, giving a
+    single uniform calendar timeline across all states.
+
+    Returns (cofips5, year) -> {'f_cdr', 'undercount', 'overcount'}. Suspect
+    flags are kept separate so v3's Stan model can apply one-sided bound
+    likelihoods (undercount → lower bound, overcount → upper bound).
     """
-    if not os.path.exists(COUNTY_DB_CSV):
-        print(f"  WARNING: County Database CSV not found at {COUNTY_DB_CSV}")
+    if not os.path.exists(COUNTY_DB_XLSX):
+        print(f"  WARNING: County Database xlsx not found at {COUNTY_DB_XLSX}")
         return {}
 
-    print(f"  Loading County Database CSV: {os.path.basename(COUNTY_DB_CSV)}")
+    print(f"  Loading County Database xlsx: {os.path.basename(COUNTY_DB_XLSX)}")
+    wb = openpyxl.load_workbook(COUNTY_DB_XLSX, read_only=True, data_only=True)
+    ws = wb.active
+    rows_iter = ws.iter_rows(values_only=True)
+    hdr = list(next(rows_iter))
+    idx = {h: n for n, h in enumerate(hdr)}
+
     data = {}
-    with open(COUNTY_DB_CSV, encoding='utf-8') as f:
-        for row in csv.DictReader(f):
-            try:
-                raw_fips = row.get('fips_county', '')
-                fips = str(int(float(raw_fips))).zfill(5) if raw_fips else None
-                year = int(float(row['year'])) if row.get('year') else None
-                if not fips or not year: continue
-                obs  = safe_float(row.get('filings_observed'))
-                best = safe_float(row.get('best_guess_filings'))
-                f_cdr   = obs if obs is not None else best
-                under   = safe_float(row.get('undercount'))
-                over    = safe_float(row.get('overcount'))
-                suspect = int(bool(under == 1 or over == 1))
-                data[(fips, year)] = {'f_cdr': f_cdr, 'cdr_suspect': suspect}
-            except (TypeError, ValueError):
+    for row in rows_iter:
+        try:
+            raw_fips = row[idx['fips_county']]
+            if raw_fips is None:
                 continue
+            fips = str(int(float(raw_fips))).zfill(5)
+            year_v = row[idx['year']]
+            if year_v is None:
+                continue
+            year = int(float(year_v))
+
+            obs = row[idx['filings_observed']]
+            f_cdr = safe_float(obs) if obs is not None else None
+
+            under = row[idx['undercount']] if 'undercount' in idx else None
+            over  = row[idx['overcount']]  if 'overcount'  in idx else None
+            under = 1 if under == 1 else 0
+            over  = 1 if over  == 1 else 0
+
+            data[(fips, year)] = {
+                'f_cdr':      f_cdr,
+                'undercount': under,
+                'overcount':  over,
+            }
+        except (TypeError, ValueError):
+            continue
+    wb.close()
     print(f"  County Database: {len(data):,} county-year cells")
     return data
 
@@ -235,11 +261,13 @@ def build_extended():
 
     print(f"\nAssembling {len(all_keys):,} county-year rows...")
 
-    # Output columns (same as original + cdr_suspect)
+    # Output columns. v3 schema: cdr_suspect replaced by separate
+    # `undercount` and `overcount` columns so the model can apply bound
+    # likelihoods. cdr_suspect retained for back-compat / debugging.
     fieldnames = [
         'state', 'county', 'year', 'cofips',
         'hh_co', 'ow_co', 're_co',
-        'f_cdr', 'cdr_suspect', 'cdr_lt',
+        'f_cdr', 'undercount', 'overcount', 'cdr_suspect', 'cdr_lt',
         'f_scd', 'scd_suspect', 'scd_lt',
         'f_ln',
         'pauto', 'pcds', 'pbns', 'nups', 'collid',
@@ -268,7 +296,21 @@ def build_extended():
         f_cdr_new     = db.get('f_cdr')
         f_cdr_orig    = safe_float(orig.get('f_cdr', ''))
         f_cdr         = f_cdr_new if f_cdr_new is not None else f_cdr_orig
-        cdr_suspect   = db.get('cdr_suspect', orig.get('cdr_suspect', ''))
+
+        # Suspect flags: County DB has separate undercount/overcount.
+        # Original (pre-2019) Gromis input only has a binary `cdr_suspect`
+        # without sign — for those rows we treat as missing (drop f_cdr) so
+        # they don't get coerced into a bound the data can't justify.
+        if (cofips, year) in cdb:
+            undercount    = db.get('undercount', 0)
+            overcount     = db.get('overcount', 0)
+        else:
+            undercount    = 0
+            overcount     = 0
+            orig_suspect  = safe_float(orig.get('cdr_suspect', ''))
+            if orig_suspect == 1:
+                f_cdr = None  # treat as missing in v3 (no signed-bound info)
+        cdr_suspect = 1 if (undercount == 1 or overcount == 1) else 0
 
         # f_scd: original if available (2000-2018), then supplementary
         f_scd_orig    = safe_float(orig.get('f_scd', ''))
@@ -303,6 +345,8 @@ def build_extended():
             'ow_co':      get('ow_co', orig),
             're_co':      re_co,
             'f_cdr':      '' if f_cdr is None else f_cdr,
+            'undercount': undercount,
+            'overcount':  overcount,
             'cdr_suspect': cdr_suspect,
             'cdr_lt':     get('cdr_lt', orig),
             'f_scd':      '' if f_scd is None else f_scd,
@@ -335,8 +379,15 @@ def build_extended():
     n_f_cdr = sum(1 for r in out_rows if r['f_cdr'] != '')
     n_f_scd = sum(1 for r in out_rows if r['f_scd'] != '')
     n_f_ln  = sum(1 for r in out_rows if r['f_ln']  != '')
+    n_under = sum(1 for r in out_rows if r['undercount'] == 1)
+    n_over  = sum(1 for r in out_rows if r['overcount']  == 1)
+    n_clean = sum(1 for r in out_rows
+                  if r['f_cdr'] != '' and r['undercount'] != 1 and r['overcount'] != 1)
     print(f"\nCoverage summary:")
     print(f"  f_cdr present: {n_f_cdr:,} / {len(out_rows):,} ({100*n_f_cdr/len(out_rows):.1f}%)")
+    print(f"    clean:       {n_clean:,}")
+    print(f"    undercount:  {n_under:,}")
+    print(f"    overcount:   {n_over:,}")
     print(f"  f_scd present: {n_f_scd:,} / {len(out_rows):,} ({100*n_f_scd/len(out_rows):.1f}%)")
     print(f"  f_ln  present: {n_f_ln:,}  / {len(out_rows):,} ({100*n_f_ln/len(out_rows):.1f}%)")
 
