@@ -1,0 +1,51 @@
+Chains pooled: 10
+Total post-warmup draws: 3760
+
+param                                median        p05        p95
+  sigma                              0.2693     0.2678     0.2708
+  tau_beta_state                     0.6558     0.5489     0.7907
+  tau_beta_county                    0.3384     0.3248     0.3528
+  tau_beta_year                     0.07749    0.06054     0.1041
+  tau_beta_int_1                    0.03635    0.02439    0.05233
+  tau_beta_int_2                    0.07303    0.05188     0.1015
+  tau_beta_int_3                      0.027    0.01814    0.03855
+  tau_delta_county_post2023          0.2895     0.2804     0.2992
+  beta_division.1                     4.915      4.487      5.314
+  beta_division.2                     4.467      4.153      4.787
+  beta_division.3                     5.229       4.97      5.486
+  beta_division.4                     4.293      3.975      4.609
+
+=== Variance decomposition of lambda_a (log scale) ===
+component                        variance         SD   % of explained
+
+=== Per-covariate variance contribution (sorted by magnitude) ===
+covariate       beta median   variance  % of cov tot
+  hh                  +1.4870      2.211         98.3%
+  hhden               +0.0994   0.009875          0.4%
+  pblk                +0.0941   0.008849          0.4%
+  hhlow               -0.0782   0.006108          0.3%
+  inc                 +0.0746   0.005561          0.2%
+  filing_fee          -0.0725    0.00525          0.2%
+  rent                +0.0284  0.0008088          0.0%
+  unemp               +0.0243  0.0005892          0.0%
+  njury               -0.0236  0.0005548          0.0%
+  phsp                +0.0216  0.0004673          0.0%
+  tri                 +0.0120  0.0001449          0.0%
+  pblk40              -0.0120  0.0001448          0.0%
+  rent_burden         +0.0093   8.63e-05          0.0%
+  rent1300            -0.0056  3.119e-05          0.0%
+  beta_state (state RE)                          0.4301     0.6558            13.7%
+  beta_county (county RE)                        0.1145     0.3384             3.6%
+  beta_year (national year RE)                 0.006005     0.0775             0.2%
+  beta_int_1 (state×density)                   0.001321     0.0364             0.0%
+  beta_int_2 (state×rent)                      0.005333     0.0730             0.2%
+  beta_int_3 (state×unemp)                    0.0007289     0.0270             0.0%
+  delta_county_post2023 (post-COVID shift)      0.08384     0.2895             2.7%
+  beta_division (4 Census regions)               0.1813     0.4258             5.8%
+  covariates (14 total)                            2.25     1.4999            71.5%
+  sigma (residual log-noise)                    0.07253     0.2693             2.3%
+  TOTAL                                           3.145     1.7735
+
+Note: random-effect variance approximated by tau^2 (the prior
+scale). For the actual realized contribution, the per-fitted-row
+variance is shrunk somewhat toward zero by the data.

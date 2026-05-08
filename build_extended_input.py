@@ -27,7 +27,11 @@ ORIGINAL_INPUT  = os.path.join(MODEL_DIR, "eviction_filings_input.csv")
 COUNTY_DB_XLSX  = "/Users/carleg/Documents/Claude Projects/County Database/Output/County Court Fiscal.xlsx"
 LN_FILE         = os.path.join(BASE_DIR, "lexis-court-counts-260424.csv")
 FSCD_SUPP       = os.path.join(BASE_DIR, "f_scd_supplement.csv")
-ACS_FILE        = os.path.join(BASE_DIR, "acs_covariates_county.csv")
+ACS_FILE        = os.path.join(BASE_DIR, "acs_covariates_county.csv")              # static (re_co, hh_co, ihh_den, per_blk)
+ACS_YEAR_FILE   = os.path.join(BASE_DIR, "acs_covariates_county_year.csv")         # v11: time-varying (med_inc, med_rent, per_hsp)
+BLS_UNEMP_FILE  = os.path.join(BASE_DIR, "bls_unemployment_county_year.csv")       # v11: time-varying unemp_rate
+FILING_FEE_FILE = os.path.join(BASE_DIR, "filing_fees.csv")                         # v12: county-static filing fee (Gomory)
+TRI_FILE        = os.path.join(BASE_DIR, "coulson_tri_by_state.csv")               # v12: state-static Tenant Rights Index (Coulson et al.)
 STATE_REGIONS   = os.path.join(MODEL_DIR, "state-regions.csv")
 OUTPUT_FILE     = os.path.join(MODEL_DIR, "eviction_filings_input_extended.csv")
 
@@ -172,6 +176,95 @@ def load_acs():
     return data
 
 
+def load_acs_year_varying():
+    """v11: Return (cofips5, year) -> {med_inc, med_rent, per_hsp}.
+
+    Year-varying ACS covariates fetched by vintage (acs_covariates_county_year.csv).
+    See fetch_acs_year_varying_covariates.py.
+    """
+    data = {}
+    if not os.path.exists(ACS_YEAR_FILE):
+        print(f"  WARNING: {ACS_YEAR_FILE} not found — falling back to static ACS only")
+        return data
+    with open(ACS_YEAR_FILE, encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            cofips = row['cofips'].zfill(5)
+            try:
+                year = int(row['year'])
+            except (TypeError, ValueError):
+                continue
+            data[(cofips, year)] = {
+                'med_inc':  row.get('med_inc', ''),
+                'med_rent': row.get('med_rent', ''),
+                'per_hsp':  row.get('per_hsp', ''),
+            }
+    print(f"  ACS year-varying: {len(data):,} county-year cells")
+    return data
+
+
+def load_bls_unemp():
+    """v11: Return (cofips5, year) -> unemp_rate (BLS year-varying)."""
+    data = {}
+    if not os.path.exists(BLS_UNEMP_FILE):
+        print(f"  WARNING: {BLS_UNEMP_FILE} not found")
+        return data
+    with open(BLS_UNEMP_FILE, encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            try:
+                cofips = row['cofips'].zfill(5)
+                year = int(row['year'])
+                v = safe_float(row['unemp_rate'])
+            except (TypeError, ValueError, KeyError):
+                continue
+            if v is not None:
+                data[(cofips, year)] = v
+    print(f"  BLS unemployment: {len(data):,} county-year cells")
+    return data
+
+
+def load_filing_fees():
+    """v12: Return cofips5 -> filing_fee (Gomory et al. county-static)."""
+    data = {}
+    if not os.path.exists(FILING_FEE_FILE):
+        print(f"  WARNING: {FILING_FEE_FILE} not found")
+        return data
+    with open(FILING_FEE_FILE, encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            try:
+                cofips = str(row['GEOID']).zfill(5)
+                v = safe_float(row['fee'])
+            except (TypeError, ValueError, KeyError):
+                continue
+            if v is not None:
+                data[cofips] = v
+    print(f"  Filing fees: {len(data):,} counties")
+    return data
+
+
+def load_tri():
+    """v12: Return state_name -> tri (Coulson et al. state-static Tenant Rights Index).
+
+    TRI is a standardized index (mean 0, sd 1), so negative values are valid
+    (most landlord-friendly states). Cannot use safe_float() because that
+    drops negatives.
+    """
+    data = {}
+    if not os.path.exists(TRI_FILE):
+        print(f"  WARNING: {TRI_FILE} not found")
+        return data
+    with open(TRI_FILE, encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            v = row.get('tri', '')
+            if v in (None, '', 'NA', 'nan'):
+                continue
+            try:
+                data[row['state']] = float(v)
+            except (TypeError, ValueError):
+                continue
+    print(f"  TRI (Coulson): {len(data):,} states")
+    return data
+
+
 def load_county_db():
     """
     Load f_cdr, undercount, and overcount from the County Database fiscal view.
@@ -235,6 +328,10 @@ def build_extended():
     ln_data  = load_ln_data()
     fscd     = load_fscd_supplement()
     acs      = load_acs()
+    acs_yv   = load_acs_year_varying()   # v11
+    bls_unemp = load_bls_unemp()         # v11
+    filing_fee = load_filing_fees()      # v12
+    tri       = load_tri()                # v12
     cdb      = load_county_db()
 
     # All county-year keys: union of original + county DB
@@ -271,8 +368,9 @@ def build_extended():
         'f_scd', 'scd_suspect', 'scd_lt',
         'f_ln',
         'pauto', 'pcds', 'pbns', 'nups', 'collid',
-        'med_inc', 'med_rent', 'per_wht', 'per_blk',
+        'med_inc', 'med_rent', 'per_wht', 'per_blk', 'per_hsp',
         'ihh_den', 'unemp_rate', 'njurevict',
+        'filing_fee', 'tri',  # v12 additions
     ]
 
     out_rows = []
@@ -320,15 +418,28 @@ def build_extended():
         # f_ln: from LN file (2000-2023)
         f_ln = ln_data.get((cofips, year))
 
-        # Covariates: original for 2000-2018, ACS 2023 for 2019+
+        # Covariates split into static (housing structure / race) and
+        # year-varying (income, rent, unemployment, % Hispanic — v11).
+        # Static covariates: original 2000-2018, static ACS for 2019+
         use_acs = (year >= 2019) or not orig
         hh_co    = acs_row.get('hh_co')    if use_acs else get('hh_co',    orig)
         re_co    = acs_row.get('re_co')    if use_acs else get('re_co',    orig)
-        med_inc  = acs_row.get('med_inc')  if use_acs else get('med_inc',  orig)
-        med_rent = acs_row.get('med_rent') if use_acs else get('med_rent', orig)
         per_blk  = acs_row.get('per_blk')  if use_acs else get('per_blk',  orig)
         ihh_den  = acs_row.get('ihh_den')  if use_acs else get('ihh_den',  orig)
-        unemp    = acs_row.get('unemp_rate') if use_acs else get('unemp_rate', orig)
+
+        # v11 year-varying covariates: prefer the year-varying ACS file for
+        # all years; fall back to static ACS / Gromis original where missing.
+        yv = acs_yv.get((cofips, year), {})
+        med_inc  = yv.get('med_inc')  or (acs_row.get('med_inc')  if use_acs else get('med_inc',  orig))
+        med_rent = yv.get('med_rent') or (acs_row.get('med_rent') if use_acs else get('med_rent', orig))
+        per_hsp  = yv.get('per_hsp')  or ''   # v11 NEW; no fallback needed (just blank if missing)
+
+        # v11 unemployment from BLS year-varying file; fall back to ACS static
+        bls_v = bls_unemp.get((cofips, year))
+        if bls_v is not None:
+            unemp = bls_v
+        else:
+            unemp = acs_row.get('unemp_rate') if use_acs else get('unemp_rate', orig)
 
         # For 2019+: collid = 'court_only' (no LN collector)
         collid   = orig.get('collid', 'court_only') if orig else 'court_only'
@@ -336,8 +447,11 @@ def build_extended():
             collid = 'court_only'
 
         state_name, county_name = fips_to_name.get(cofips, ('', ''))
+        # Resolve final state name (used for TRI lookup); fall back to original
+        # input's state field if fips_to_name lookup was empty.
+        final_state = state_name or get('state', orig)
         row = {
-            'state':      state_name or get('state', orig),
+            'state':      final_state,
             'county':     county_name or get('county', orig),
             'year':       year,
             'cofips':     cofips,
@@ -362,9 +476,13 @@ def build_extended():
             'med_rent':   med_rent,
             'per_wht':    get('per_wht', orig),
             'per_blk':    per_blk,
+            'per_hsp':    per_hsp,
             'ihh_den':    ihh_den,
             'unemp_rate': unemp,
             'njurevict':  get('njurevict', orig),
+            # v12 covariates
+            'filing_fee': filing_fee.get(cofips, ''),
+            'tri':        tri.get(final_state, ''),
         }
         out_rows.append(row)
 
@@ -390,6 +508,17 @@ def build_extended():
     print(f"    overcount:   {n_over:,}")
     print(f"  f_scd present: {n_f_scd:,} / {len(out_rows):,} ({100*n_f_scd/len(out_rows):.1f}%)")
     print(f"  f_ln  present: {n_f_ln:,}  / {len(out_rows):,} ({100*n_f_ln/len(out_rows):.1f}%)")
+
+    # v11: time-varying covariate coverage
+    n_hsp = sum(1 for r in out_rows if r['per_hsp'] not in ('', None))
+    n_inc = sum(1 for r in out_rows if r['med_inc'] not in ('', None))
+    n_rnt = sum(1 for r in out_rows if r['med_rent'] not in ('', None))
+    n_unmp = sum(1 for r in out_rows if r['unemp_rate'] not in ('', None))
+    print(f"\n  v11 covariate coverage:")
+    print(f"    med_inc:    {n_inc:,} ({100*n_inc/len(out_rows):.1f}%)")
+    print(f"    med_rent:   {n_rnt:,} ({100*n_rnt/len(out_rows):.1f}%)")
+    print(f"    per_hsp:    {n_hsp:,} ({100*n_hsp/len(out_rows):.1f}%)")
+    print(f"    unemp_rate: {n_unmp:,} ({100*n_unmp/len(out_rows):.1f}%)")
 
 
 if __name__ == "__main__":
